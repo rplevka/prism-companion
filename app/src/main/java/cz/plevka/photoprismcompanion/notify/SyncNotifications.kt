@@ -55,7 +55,8 @@ object SyncNotifications {
 
     fun complete(context: Context, result: SyncResult) {
         ensureChannel(context)
-        val text = "Uploaded ${result.uploaded}, skipped ${result.skipped}, failed ${result.failed}"
+        val pairErrors = if (result.failedPairs > 0) ", ${result.failedPairs} pair error(s)" else ""
+        val text = "Uploaded ${result.uploaded}, skipped ${result.skipped}, failed ${result.failed}$pairErrors"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentTitle("PhotoPrism sync finished")

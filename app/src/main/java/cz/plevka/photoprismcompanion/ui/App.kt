@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,12 +46,20 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import cz.plevka.photoprismcompanion.data.ledger.LedgerDatabase
+import cz.plevka.photoprismcompanion.data.ledger.RUN_FAILED
+import cz.plevka.photoprismcompanion.data.ledger.RUN_PARTIAL
+import cz.plevka.photoprismcompanion.data.ledger.RUN_RUNNING
+import cz.plevka.photoprismcompanion.data.ledger.RUN_SUCCESS
+import cz.plevka.photoprismcompanion.data.ledger.SyncRun
 import cz.plevka.photoprismcompanion.data.prefs.AppSettings
 import cz.plevka.photoprismcompanion.data.prefs.FolderPair
 import cz.plevka.photoprismcompanion.data.prefs.SettingsStore
 import cz.plevka.photoprismcompanion.sync.SyncScheduler
+import java.text.SimpleDateFormat
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -58,6 +67,8 @@ import java.util.Locale
 fun App() {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
+    val runDao = remember { LedgerDatabase.get(context).syncRunDao() }
+    val history by remember { runDao.recent(20) }.collectAsState(initial = emptyList<SyncRun>())
     var settings by remember { mutableStateOf(store.load()) }
     var timesText by remember {
         mutableStateOf(settings.schedule.times.joinToString(", "))
@@ -124,8 +135,12 @@ fun App() {
                     Text("No sources yet. Add Camera, Screenshots, Downloads, etc.")
                 }
                 settings.pairs.forEach { pair ->
+                    val run by remember(pair.id) {
+                        runDao.latestForPair(pair.id)
+                    }.collectAsState(initial = null)
                     PairCard(
                         pair = pair,
+                        run = run,
                         onEdit = { editingPair = pair },
                         onEnabled = { enabled ->
                             settings = settings.copy(
@@ -227,6 +242,14 @@ fun App() {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Apply schedule") }
 
+                HorizontalDivider()
+                Text("Recent syncs", style = MaterialTheme.typography.titleMedium)
+                if (history.isEmpty()) {
+                    Text("No sync runs yet")
+                } else {
+                    history.forEach { HistoryRow(it) }
+                }
+
                 Text(status, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(24.dp))
             }
@@ -262,6 +285,7 @@ fun App() {
 @Composable
 private fun PairCard(
     pair: FolderPair,
+    run: SyncRun?,
     onEdit: () -> Unit,
     onEnabled: (Boolean) -> Unit
 ) {
@@ -281,6 +305,11 @@ private fun PairCard(
             Text(
                 "Target: ${pair.targetSubdir.ifBlank { "(inbox root)" }}",
                 style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                runStatusText(run),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
             )
             TextButton(onClick = onEdit) { Text("Edit") }
         }
@@ -336,6 +365,44 @@ private fun PairDialog(
         confirmButton = { TextButton(onClick = onSave) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+@Composable
+private fun HistoryRow(run: SyncRun) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(run.pairName, style = MaterialTheme.typography.titleSmall)
+            Text(
+                SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(run.startedAt)),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Text(
+            "${run.status}: ${run.uploaded} uploaded, ${run.skipped} skipped, ${run.failed} failed",
+            style = MaterialTheme.typography.bodySmall
+        )
+        if (!run.error.isNullOrBlank()) {
+            Text(
+                run.error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+    }
+}
+
+private fun runStatusText(run: SyncRun?): String {
+    if (run == null) return "Never synced"
+    return when (run.status) {
+        RUN_RUNNING -> "Syncing ${run.processed}/${run.total}"
+        RUN_SUCCESS -> "Last run: ${run.uploaded} uploaded, ${run.skipped} skipped"
+        RUN_PARTIAL -> "Last run partial: ${run.uploaded} uploaded, ${run.failed} failed"
+        RUN_FAILED -> "Last run failed: ${run.error ?: "unknown error"}"
+        else -> run.status
+    }
 }
 
 @Composable

@@ -6,7 +6,8 @@ import cz.plevka.photoprismcompanion.data.smb.SmbClient
 data class SyncResult(
     val uploaded: Int,
     val skipped: Int,
-    val failed: Int
+    val failed: Int,
+    val failedPairs: Int = 0
 )
 
 data class SyncProgress(
@@ -27,7 +28,7 @@ class SyncEngine(
 ) {
     suspend fun sync(
         files: List<SourceFile>,
-        onProgress: (SyncProgress) -> Unit = {}
+        onProgress: suspend (SyncProgress) -> Unit = {}
     ): SyncResult {
         var uploaded = 0
         var skipped = 0
