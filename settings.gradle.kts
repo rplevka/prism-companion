@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "photoprism-companion"
+rootProject.name = "prism-companion"
 include(":app")

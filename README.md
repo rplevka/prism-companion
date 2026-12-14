@@ -22,6 +22,14 @@ file can disappear without triggering a re-upload.
   Pictures/YYYY/MM/       PhotoPrism originals
 ```
 
+## Device ID
+
+Each install generates a stable ID from `ANDROID_ID` and the app package. Inbox
+and state paths default to that ID. To take over an older install's ledger, set
+the same device ID under Destination before the first sync. When the local
+ledger is empty, the app restores `_state/<device>/ledger.db` and skips files
+that the old install already uploaded.
+
 ## Scope
 
 - One-way copy only. No mirror, move, delete, or archive modes.
