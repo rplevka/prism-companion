@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
 
 class SettingsStore(context: Context) {
     private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
@@ -14,21 +17,26 @@ class SettingsStore(context: Context) {
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
     )
 
-    fun load(): AppSettings = AppSettings(
-        sourceTreeUri = prefs.getString(KEY_SOURCE, "") ?: "",
-        host = prefs.getString(KEY_HOST, "192.168.1.211") ?: "192.168.1.211",
-        port = prefs.getInt(KEY_PORT, 445),
-        share = prefs.getString(KEY_SHARE, "media") ?: "media",
-        inboxPath = prefs.getString(KEY_INBOX, "_incoming/roman-phone") ?: "_incoming/roman-phone",
-        domain = prefs.getString(KEY_DOMAIN, "") ?: "",
-        user = prefs.getString(KEY_USER, "rplevka") ?: "rplevka",
-        password = prefs.getString(KEY_PASSWORD, "") ?: "",
-        deviceName = prefs.getString(KEY_DEVICE, "roman-phone") ?: "roman-phone"
-    )
+    fun load(): AppSettings {
+        val pairs = readPairs()
+        return AppSettings(
+            pairs = pairs,
+            host = prefs.getString(KEY_HOST, "192.168.1.211") ?: "192.168.1.211",
+            port = prefs.getInt(KEY_PORT, 445),
+            share = prefs.getString(KEY_SHARE, "media") ?: "media",
+            inboxPath = prefs.getString(KEY_INBOX, "_incoming/roman-phone") ?: "_incoming/roman-phone",
+            domain = prefs.getString(KEY_DOMAIN, "") ?: "",
+            user = prefs.getString(KEY_USER, "rplevka") ?: "rplevka",
+            password = prefs.getString(KEY_PASSWORD, "") ?: "",
+            deviceName = prefs.getString(KEY_DEVICE, "roman-phone") ?: "roman-phone",
+            schedule = readSchedule()
+        )
+    }
 
     fun save(settings: AppSettings) {
         prefs.edit()
-            .putString(KEY_SOURCE, settings.sourceTreeUri)
+            .putString(KEY_PAIRS, writePairs(settings.pairs))
+            .putString(KEY_SCHEDULE, writeSchedule(settings.schedule))
             .putString(KEY_HOST, settings.host)
             .putInt(KEY_PORT, settings.port)
             .putString(KEY_SHARE, settings.share)
@@ -40,7 +48,88 @@ class SettingsStore(context: Context) {
             .apply()
     }
 
+    private fun readPairs(): List<FolderPair> {
+        val raw = prefs.getString(KEY_PAIRS, null)
+        if (!raw.isNullOrBlank()) {
+            runCatching {
+                val array = JSONArray(raw)
+                val result = mutableListOf<FolderPair>()
+                for (i in 0 until array.length()) {
+                    val o = array.getJSONObject(i)
+                    result += FolderPair(
+                        id = o.optString("id", UUID.randomUUID().toString()),
+                        name = o.optString("name", "Photos"),
+                        sourceTreeUri = o.optString("source", ""),
+                        targetSubdir = o.optString("target", ""),
+                        enabled = o.optBoolean("enabled", true)
+                    )
+                }
+                return result
+            }
+        }
+
+        val legacySource = prefs.getString(KEY_SOURCE, "") ?: ""
+        if (legacySource.isNotBlank()) {
+            return listOf(
+                FolderPair(
+                    id = "default",
+                    name = "Photos",
+                    sourceTreeUri = legacySource,
+                    targetSubdir = ""
+                )
+            )
+        }
+        return emptyList()
+    }
+
+    private fun writePairs(pairs: List<FolderPair>): String {
+        val array = JSONArray()
+        for (pair in pairs) {
+            array.put(
+                JSONObject()
+                    .put("id", pair.id)
+                    .put("name", pair.name)
+                    .put("source", pair.sourceTreeUri)
+                    .put("target", pair.targetSubdir)
+                    .put("enabled", pair.enabled)
+            )
+        }
+        return array.toString()
+    }
+
+    private fun readSchedule(): ScheduleConfig {
+        val raw = prefs.getString(KEY_SCHEDULE, null) ?: return ScheduleConfig()
+        return runCatching {
+            val o = JSONObject(raw)
+            val daysArray = o.optJSONArray("days") ?: JSONArray()
+            val days = mutableSetOf<Int>()
+            for (i in 0 until daysArray.length()) days += daysArray.getInt(i)
+            val timesArray = o.optJSONArray("times") ?: JSONArray()
+            val times = mutableListOf<String>()
+            for (i in 0 until timesArray.length()) times += timesArray.getString(i)
+            ScheduleConfig(
+                enabled = o.optBoolean("enabled", false),
+                days = if (days.isEmpty()) (1..7).toSet() else days,
+                times = if (times.isEmpty()) listOf("02:00") else times
+            )
+        }.getOrDefault(ScheduleConfig())
+    }
+
+    private fun writeSchedule(schedule: ScheduleConfig): String {
+        val days = JSONArray()
+        schedule.days.sorted().forEach { days.put(it) }
+        val times = JSONArray()
+        schedule.times.forEach { times.put(it) }
+        return JSONObject()
+            .put("enabled", schedule.enabled)
+            .put("days", days)
+            .put("times", times)
+            .toString()
+    }
+
     private companion object {
+        const val KEY_PAIRS = "pairs_json"
+        const val KEY_SCHEDULE = "schedule_json"
         const val KEY_SOURCE = "source_tree_uri"
         const val KEY_HOST = "host"
         const val KEY_PORT = "port"

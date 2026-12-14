@@ -2,30 +2,89 @@ package cz.plevka.photoprismcompanion.sync
 
 import android.content.Context
 import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import java.util.concurrent.TimeUnit
+import androidx.work.workDataOf
+import cz.plevka.photoprismcompanion.data.prefs.ScheduleConfig
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZonedDateTime
 
 object SyncScheduler {
-    private const val WORK_NAME = "photoprism_sync"
+    private const val UNIQUE_SCHEDULE = "photoprism_schedule"
+    private const val UNIQUE_NOW = "photoprism_sync_now"
+    const val KEY_SCHEDULED = "scheduled"
 
-    fun schedule(context: Context, intervalHours: Long = 24) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.UNMETERED)
+    fun scheduleNext(context: Context, config: ScheduleConfig) {
+        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_SCHEDULE)
+        enqueueSchedule(context, config, ExistingWorkPolicy.REPLACE)
+    }
+
+    fun scheduleAfterRun(context: Context, config: ScheduleConfig) {
+        enqueueSchedule(context, config, ExistingWorkPolicy.APPEND_OR_REPLACE)
+    }
+
+    fun syncNow(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_SCHEDULE)
+        val request = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setConstraints(wiFiConstraints())
+            .setInputData(workDataOf(KEY_SCHEDULED to false))
             .build()
-        val request = PeriodicWorkRequestBuilder<SyncWorker>(intervalHours, TimeUnit.HOURS)
-            .setConstraints(constraints)
-            .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            UNIQUE_NOW,
+            ExistingWorkPolicy.REPLACE,
             request
         )
     }
 
     fun cancel(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_SCHEDULE)
+        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_NOW)
     }
+
+    fun nextRun(now: ZonedDateTime, config: ScheduleConfig): ZonedDateTime? {
+        if (!config.enabled) return null
+        val times = config.times
+            .mapNotNull { runCatching { LocalTime.parse(it.trim()) }.getOrNull() }
+            .sorted()
+        if (times.isEmpty() || config.days.isEmpty()) return null
+
+        for (offset in 0..8) {
+            val date = now.toLocalDate().plusDays(offset.toLong())
+            if (date.dayOfWeek.value !in config.days) continue
+            for (time in times) {
+                val candidate = date.atTime(time).atZone(now.zone)
+                if (candidate.isAfter(now)) return candidate
+            }
+        }
+        return null
+    }
+
+    private fun enqueueSchedule(
+        context: Context,
+        config: ScheduleConfig,
+        policy: ExistingWorkPolicy
+    ) {
+        if (!config.enabled) return
+        val next = nextRun(ZonedDateTime.now(), config) ?: return
+        val delay = Duration.between(Instant.now(), next.toInstant())
+        val request = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setInitialDelay(if (delay.isNegative) Duration.ZERO else delay)
+            .setConstraints(wiFiConstraints())
+            .setInputData(workDataOf(KEY_SCHEDULED to true))
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            UNIQUE_SCHEDULE,
+            policy,
+            request
+        )
+    }
+
+    private fun wiFiConstraints(): Constraints =
+        Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.UNMETERED)
+            .build()
 }

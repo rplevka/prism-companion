@@ -9,44 +9,76 @@ data class SyncResult(
     val failed: Int
 )
 
+data class SyncProgress(
+    val total: Int,
+    val processed: Int,
+    val uploaded: Int,
+    val skipped: Int,
+    val failed: Int,
+    val current: String
+)
+
 class SyncEngine(
     private val ledger: LedgerRepository,
     private val smb: SmbClient,
     private val inboxPath: String,
-    private val deviceName: String
+    private val deviceName: String,
+    private val ledgerScope: String = ""
 ) {
-    suspend fun sync(files: List<SourceFile>): SyncResult {
+    suspend fun sync(
+        files: List<SourceFile>,
+        onProgress: (SyncProgress) -> Unit = {}
+    ): SyncResult {
         var uploaded = 0
         var skipped = 0
         var failed = 0
 
-        for (file in files) {
-            val ledgerKey = "$deviceName:${file.relativePath.trimStart('/')}"
-            if (ledger.isUploaded(ledgerKey, file.size, file.mtime)) {
-                skipped++
-                continue
+        files.forEachIndexed { index, file ->
+            val ledgerKey = buildString {
+                append(deviceName)
+                append(':')
+                if (ledgerScope.isNotEmpty()) {
+                    append(ledgerScope)
+                    append(':')
+                }
+                append(file.relativePath.trimStart('/'))
             }
 
-            val remotePath = "$inboxPath/${file.relativePath.trimStart('/')}"
-            val result = smb.put(remotePath) { file.open() }
-            if (result.isSuccess) {
-                ledger.recordSuccess(
-                    localPath = ledgerKey,
-                    size = file.size,
-                    mtime = file.mtime,
-                    remotePath = remotePath,
-                    deviceName = deviceName
-                )
-                uploaded++
+            if (ledger.isUploaded(ledgerKey, file.size, file.mtime)) {
+                skipped++
             } else {
-                ledger.recordFailure(
-                    localPath = ledgerKey,
-                    size = file.size,
-                    mtime = file.mtime,
-                    error = result.exceptionOrNull()?.message ?: "upload failed"
-                )
-                failed++
+                val remotePath = "$inboxPath/${file.relativePath.trimStart('/')}"
+                val result = smb.put(remotePath) { file.open() }
+                if (result.isSuccess) {
+                    ledger.recordSuccess(
+                        localPath = ledgerKey,
+                        size = file.size,
+                        mtime = file.mtime,
+                        remotePath = remotePath,
+                        deviceName = deviceName
+                    )
+                    uploaded++
+                } else {
+                    ledger.recordFailure(
+                        localPath = ledgerKey,
+                        size = file.size,
+                        mtime = file.mtime,
+                        error = result.exceptionOrNull()?.message ?: "upload failed"
+                    )
+                    failed++
+                }
             }
+
+            onProgress(
+                SyncProgress(
+                    total = files.size,
+                    processed = index + 1,
+                    uploaded = uploaded,
+                    skipped = skipped,
+                    failed = failed,
+                    current = file.relativePath
+                )
+            )
         }
 
         return SyncResult(uploaded = uploaded, skipped = skipped, failed = failed)
