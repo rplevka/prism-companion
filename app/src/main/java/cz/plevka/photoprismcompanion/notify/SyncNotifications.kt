@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.ForegroundInfo
+import cz.plevka.photoprismcompanion.R
 import cz.plevka.photoprismcompanion.sync.SyncProgress
 import cz.plevka.photoprismcompanion.sync.SyncResult
 
@@ -58,7 +59,7 @@ object SyncNotifications {
         val pairErrors = if (result.failedPairs > 0) ", ${result.failedPairs} pair error(s)" else ""
         val text = "Uploaded ${result.uploaded}, skipped ${result.skipped}, failed ${result.failed}$pairErrors"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("PhotoPrism sync finished")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -70,7 +71,7 @@ object SyncNotifications {
     fun failed(context: Context, message: String) {
         ensureChannel(context)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("PhotoPrism sync failed")
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
@@ -81,18 +82,19 @@ object SyncNotifications {
 
     private fun buildProgress(context: Context, progress: SyncProgress): Notification {
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("PhotoPrism sync")
             .setOnlyAlertOnce(true)
             .setOngoing(true)
 
         if (progress.total <= 0) {
-            builder.setContentText("Preparing...")
+            builder.setContentText(progress.phase.ifBlank { "Preparing..." })
                 .setProgress(0, 0, true)
         } else {
             val percent = (progress.processed * 100 / progress.total).coerceIn(0, 100)
             val current = progress.current.substringAfterLast('/').take(40)
-            builder.setContentText("${progress.processed}/${progress.total}  $current")
+            builder.setContentText("${progress.phase.ifBlank { "Uploading" }} ${progress.processed}/${progress.total}")
+                .setSubText(current)
                 .setProgress(100, percent, false)
         }
         return builder.build()

@@ -20,7 +20,7 @@ class SyncWorker(
         setForeground(
             SyncNotifications.foregroundInfo(
                 applicationContext,
-                SyncProgress(0, 0, 0, 0, 0, "Preparing")
+                SyncProgress(0, 0, 0, 0, 0, "", phase = "Starting")
             )
         )
 

@@ -1,6 +1,6 @@
-# PhotoPrism Companion
+# Prism Companion
 
-One-way Android uploader for PhotoPrism.
+One-way Android uploader that works with PhotoPrism.
 
 It uploads selected local folders to a NAS inbox over SMB2/3, keeps a permanent
 local ledger of uploaded files, and never re-uploads a file merely because
@@ -31,6 +31,12 @@ file can disappear without triggering a re-upload.
 - Optional ledger backup to `_state/<device>/ledger.db`.
 - WorkManager scheduling, Wi-Fi and charging constraints.
 - PhotoPrism import/index trigger is a later phase.
+
+## Trademark
+
+PhotoPrism® is a registered trademark of PhotoPrism UG. This project is not
+affiliated with, endorsed by, or sponsored by PhotoPrism UG. The name is used
+only to describe compatibility. No PhotoPrism logos or brand assets are used.
 
 ## License
 

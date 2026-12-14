@@ -11,12 +11,13 @@ data class SyncResult(
 )
 
 data class SyncProgress(
-    val total: Int,
-    val processed: Int,
-    val uploaded: Int,
-    val skipped: Int,
-    val failed: Int,
-    val current: String
+    val total: Int = 0,
+    val processed: Int = 0,
+    val uploaded: Int = 0,
+    val skipped: Int = 0,
+    val failed: Int = 0,
+    val current: String = "",
+    val phase: String = ""
 )
 
 class SyncEngine(
@@ -77,7 +78,8 @@ class SyncEngine(
                     uploaded = uploaded,
                     skipped = skipped,
                     failed = failed,
-                    current = file.relativePath
+                    current = file.relativePath,
+                    phase = "Uploading"
                 )
             )
         }

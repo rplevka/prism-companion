@@ -11,6 +11,7 @@ import cz.plevka.photoprismcompanion.data.ledger.RUN_PARTIAL
 import cz.plevka.photoprismcompanion.data.ledger.RUN_SUCCESS
 import cz.plevka.photoprismcompanion.data.ledger.SyncRun
 import cz.plevka.photoprismcompanion.data.prefs.AppSettings
+import cz.plevka.photoprismcompanion.data.prefs.FolderPair
 import cz.plevka.photoprismcompanion.data.smb.SmbClientImpl
 import cz.plevka.photoprismcompanion.data.smb.SmbConfig
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,7 @@ object SyncRunner {
         val activePairs = settings.pairs.filter { it.enabled && it.sourceTreeUri.isNotBlank() }
         require(activePairs.isNotEmpty()) { "Add at least one enabled folder pair" }
 
+        onProgress(SyncProgress(phase = "Opening ledger"))
         var db = LedgerDatabase.get(context)
         val smb = SmbClientImpl(
             SmbConfig(
@@ -37,19 +39,25 @@ object SyncRunner {
                 password = settings.password
             )
         )
-        if (LedgerBackup.restoreIfEmpty(context, db, smb, settings.deviceName)) {
+        onProgress(SyncProgress(phase = "Restoring last sync state"))
+        if (LedgerBackup.restoreIfEmpty(context, db, smb, settings.deviceId)) {
             db = LedgerDatabase.get(context)
         }
+        onProgress(SyncProgress(phase = "Ledger ready"))
         val ledger = LedgerRepository(RoomLedgerStore(db.uploadHistoryDao()))
         val runDao = db.syncRunDao()
 
-        val scans = activePairs.map { pair ->
+        val scans = mutableListOf<Pair<FolderPair, List<SourceFile>>>()
+        for (pair in activePairs) {
+            onProgress(SyncProgress(phase = "Scanning ${pair.name}"))
             val files = withContext(Dispatchers.IO) {
                 SafMediaScanner(context, Uri.parse(pair.sourceTreeUri)).scan()
             }
-            pair to files
+            onProgress(SyncProgress(phase = "Found ${files.size} files in ${pair.name}"))
+            scans += pair to files
         }
         val total = scans.sumOf { it.second.size }
+        onProgress(SyncProgress(phase = "Found $total files in ${scans.size} folder pair(s)"))
         var baseProcessed = 0
         var uploaded = 0
         var skipped = 0
@@ -73,7 +81,7 @@ object SyncRunner {
             try {
                 val inbox = joinPath(settings.inboxPath, pair.targetSubdir)
                 val scope = if (pair.id == "default") "" else pair.id
-                val engine = SyncEngine(ledger, smb, inbox, settings.deviceName, scope)
+                val engine = SyncEngine(ledger, smb, inbox, settings.deviceId, scope)
                 val result = engine.sync(files) { progress ->
                     lastProgress = progress
                     val now = System.currentTimeMillis()
@@ -95,7 +103,8 @@ object SyncRunner {
                             uploaded = uploaded + progress.uploaded,
                             skipped = skipped + progress.skipped,
                             failed = failed + progress.failed,
-                            current = progress.current
+                            current = progress.current,
+                            phase = "Syncing ${pair.name}"
                         )
                     )
                 }
@@ -132,8 +141,10 @@ object SyncRunner {
             baseProcessed += files.size
         }
 
-        LedgerBackup.backup(context, db, smb, settings.deviceName)
+        onProgress(SyncProgress(phase = "Backing up ledger"))
+        LedgerBackup.backup(context, db, smb, settings.deviceId)
         runDao.prune(System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000)
+        onProgress(SyncProgress(phase = "Done"))
         return SyncResult(uploaded, skipped, failed, failedPairs)
     }
 

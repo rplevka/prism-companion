@@ -21,10 +21,10 @@ data class AppSettings(
     val host: String = "192.168.1.211",
     val port: Int = 445,
     val share: String = "media",
-    val inboxPath: String = "_incoming/roman-phone",
+    val inboxPath: String = "",
     val domain: String = "",
     val user: String = "rplevka",
     val password: String = "",
-    val deviceName: String = "roman-phone",
+    val deviceId: String = "",
     val schedule: ScheduleConfig = ScheduleConfig()
 )

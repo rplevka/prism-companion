@@ -2,13 +2,16 @@ package cz.plevka.photoprismcompanion.data.prefs
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.provider.Settings
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.Locale
 import java.util.UUID
 
-class SettingsStore(context: Context) {
+class SettingsStore(private val context: Context) {
     private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
         context,
         "settings",
@@ -19,16 +22,17 @@ class SettingsStore(context: Context) {
 
     fun load(): AppSettings {
         val pairs = readPairs()
+        val deviceId = resolveDeviceId()
         return AppSettings(
             pairs = pairs,
             host = prefs.getString(KEY_HOST, "192.168.1.211") ?: "192.168.1.211",
             port = prefs.getInt(KEY_PORT, 445),
             share = prefs.getString(KEY_SHARE, "media") ?: "media",
-            inboxPath = prefs.getString(KEY_INBOX, "_incoming/roman-phone") ?: "_incoming/roman-phone",
+            inboxPath = prefs.getString(KEY_INBOX, null) ?: "_incoming/$deviceId",
             domain = prefs.getString(KEY_DOMAIN, "") ?: "",
             user = prefs.getString(KEY_USER, "rplevka") ?: "rplevka",
             password = prefs.getString(KEY_PASSWORD, "") ?: "",
-            deviceName = prefs.getString(KEY_DEVICE, "roman-phone") ?: "roman-phone",
+            deviceId = deviceId,
             schedule = readSchedule()
         )
     }
@@ -44,7 +48,7 @@ class SettingsStore(context: Context) {
             .putString(KEY_DOMAIN, settings.domain)
             .putString(KEY_USER, settings.user)
             .putString(KEY_PASSWORD, settings.password)
-            .putString(KEY_DEVICE, settings.deviceName)
+            .putString(KEY_DEVICE_ID, settings.deviceId)
             .apply()
     }
 
@@ -80,6 +84,28 @@ class SettingsStore(context: Context) {
             )
         }
         return emptyList()
+    }
+
+    private fun resolveDeviceId(): String {
+        val stored = prefs.getString(KEY_DEVICE_ID, null)
+        if (!stored.isNullOrBlank()) return stored
+        val legacy = prefs.getString(KEY_DEVICE, "") ?: ""
+        val id = legacy.ifBlank { generateDeviceId() }
+        prefs.edit().putString(KEY_DEVICE_ID, id).apply()
+        return id
+    }
+
+    private fun generateDeviceId(): String {
+        val androidId = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ANDROID_ID
+        ) ?: UUID.randomUUID().toString()
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$androidId:${context.packageName}".toByteArray())
+        val suffix = digest.take(8).joinToString("") {
+            String.format(Locale.US, "%02x", it.toInt() and 0xff)
+        }
+        return "phone-$suffix"
     }
 
     private fun writePairs(pairs: List<FolderPair>): String {
@@ -139,5 +165,6 @@ class SettingsStore(context: Context) {
         const val KEY_USER = "user"
         const val KEY_PASSWORD = "password"
         const val KEY_DEVICE = "device_name"
+        const val KEY_DEVICE_ID = "device_id"
     }
 }

@@ -10,9 +10,11 @@
 
     <application
         android:allowBackup="false"
-        android:label="PhotoPrism Companion"
+        android:icon="@drawable/ic_prism"
+        android:label="Prism Companion"
+        android:roundIcon="@drawable/ic_prism"
         android:supportsRtl="true"
-        android:theme="@style/Theme.PhotoPrismCompanion">
+        android:theme="@style/Theme.PrismCompanion">
 
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

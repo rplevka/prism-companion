@@ -112,8 +112,8 @@ fun App() {
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("PhotoPrism Companion", style = MaterialTheme.typography.headlineSmall)
-                Text("One-way upload with a permanent local ledger.", style = MaterialTheme.typography.bodyMedium)
+                Text("Prism Companion", style = MaterialTheme.typography.headlineSmall)
+                Text("Works with PhotoPrism. One-way upload with a permanent local ledger.", style = MaterialTheme.typography.bodyMedium)
                 HorizontalDivider()
 
                 Row(
@@ -162,7 +162,7 @@ fun App() {
                 }
                 Field("Share", settings.share) { settings = settings.copy(share = it) }
                 Field("Inbox path", settings.inboxPath) { settings = settings.copy(inboxPath = it) }
-                Field("Device name", settings.deviceName) { settings = settings.copy(deviceName = it) }
+                Text("Device ID: ${settings.deviceId}", style = MaterialTheme.typography.bodySmall)
                 Field("Domain", settings.domain) { settings = settings.copy(domain = it) }
                 Field("User", settings.user) { settings = settings.copy(user = it) }
                 Field("Password", settings.password, KeyboardType.Password) {
