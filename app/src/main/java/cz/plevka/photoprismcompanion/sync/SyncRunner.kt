@@ -2,6 +2,7 @@ package cz.plevka.photoprismcompanion.sync
 
 import android.content.Context
 import android.net.Uri
+import cz.plevka.photoprismcompanion.data.ledger.LedgerBackup
 import cz.plevka.photoprismcompanion.data.ledger.LedgerDatabase
 import cz.plevka.photoprismcompanion.data.ledger.LedgerRepository
 import cz.plevka.photoprismcompanion.data.ledger.RoomLedgerStore
@@ -14,8 +15,7 @@ import kotlinx.coroutines.withContext
 object SyncRunner {
     suspend fun run(context: Context, settings: AppSettings): SyncResult {
         require(settings.sourceTreeUri.isNotBlank()) { "Choose a source folder first" }
-        val db = LedgerDatabase.create(context)
-        val ledger = LedgerRepository(RoomLedgerStore(db.uploadHistoryDao()))
+        var db = LedgerDatabase.create(context)
         val smb = SmbClientImpl(
             SmbConfig(
                 host = settings.host,
@@ -27,8 +27,14 @@ object SyncRunner {
                 password = settings.password
             )
         )
+        if (LedgerBackup.restoreIfEmpty(context, db, smb, settings.deviceName)) {
+            db = LedgerDatabase.create(context)
+        }
+        val ledger = LedgerRepository(RoomLedgerStore(db.uploadHistoryDao()))
         val scanner = SafMediaScanner(context, Uri.parse(settings.sourceTreeUri))
         val files = withContext(Dispatchers.IO) { scanner.scan() }
-        return SyncEngine(ledger, smb, settings.inboxPath, settings.deviceName).sync(files)
+        val result = SyncEngine(ledger, smb, settings.inboxPath, settings.deviceName).sync(files)
+        LedgerBackup.backup(context, db, smb, settings.deviceName)
+        return result
     }
 }

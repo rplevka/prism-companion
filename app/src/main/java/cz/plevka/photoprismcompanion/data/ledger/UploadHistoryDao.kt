@@ -14,4 +14,7 @@ interface UploadHistoryDao {
 
     @Query("DELETE FROM upload_history")
     fun clear()
+
+    @Query("SELECT COUNT(*) FROM upload_history")
+    fun count(): Int
 }
