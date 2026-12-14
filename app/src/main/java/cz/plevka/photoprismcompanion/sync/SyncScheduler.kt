@@ -16,9 +16,15 @@ import java.time.ZonedDateTime
 object SyncScheduler {
     private const val UNIQUE_SCHEDULE = "photoprism_schedule"
     private const val UNIQUE_NOW = "photoprism_sync_now"
+    private const val LEGACY_WORK = "photoprism_sync"
     const val KEY_SCHEDULED = "scheduled"
 
+    fun cancelLegacy(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(LEGACY_WORK)
+    }
+
     fun scheduleNext(context: Context, config: ScheduleConfig) {
+        cancelLegacy(context)
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_SCHEDULE)
         enqueueSchedule(context, config, ExistingWorkPolicy.REPLACE)
     }
@@ -28,6 +34,7 @@ object SyncScheduler {
     }
 
     fun syncNow(context: Context) {
+        cancelLegacy(context)
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_SCHEDULE)
         val request = OneTimeWorkRequestBuilder<SyncWorker>()
             .setConstraints(wiFiConstraints())

@@ -92,6 +92,7 @@ fun App() {
         ActivityResultContracts.RequestPermission()
     ) { }
     LaunchedEffect(Unit) {
+        SyncScheduler.cancelLegacy(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context,
