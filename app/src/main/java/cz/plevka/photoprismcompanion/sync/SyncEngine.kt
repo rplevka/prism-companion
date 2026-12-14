@@ -21,7 +21,8 @@ class SyncEngine(
         var failed = 0
 
         for (file in files) {
-            if (ledger.isUploaded(file.path, file.size, file.mtime)) {
+            val ledgerKey = "$deviceName:${file.relativePath.trimStart('/')}"
+            if (ledger.isUploaded(ledgerKey, file.size, file.mtime)) {
                 skipped++
                 continue
             }
@@ -30,7 +31,7 @@ class SyncEngine(
             val result = smb.put(remotePath) { file.open() }
             if (result.isSuccess) {
                 ledger.recordSuccess(
-                    localPath = file.path,
+                    localPath = ledgerKey,
                     size = file.size,
                     mtime = file.mtime,
                     remotePath = remotePath,
@@ -39,7 +40,7 @@ class SyncEngine(
                 uploaded++
             } else {
                 ledger.recordFailure(
-                    localPath = file.path,
+                    localPath = ledgerKey,
                     size = file.size,
                     mtime = file.mtime,
                     error = result.exceptionOrNull()?.message ?: "upload failed"

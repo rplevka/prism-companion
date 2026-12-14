@@ -54,7 +54,7 @@ class SyncEngineTest {
 
     @Test
     fun skipsRemoteMissingButLedgerUploaded() = runTest {
-        ledger.recordSuccess("/a.jpg", 10, 1000, "_incoming/x/a.jpg", "x")
+        ledger.recordSuccess("x:a.jpg", 10, 1000, "_incoming/x/a.jpg", "x")
 
         val result = engine.sync(listOf(file("/a.jpg")))
 
@@ -65,7 +65,7 @@ class SyncEngineTest {
 
     @Test
     fun changedSizeUploadsAgain() = runTest {
-        ledger.recordSuccess("/a.jpg", 10, 1000, "_incoming/x/a.jpg", "x")
+        ledger.recordSuccess("x:a.jpg", 10, 1000, "_incoming/x/a.jpg", "x")
 
         val result = engine.sync(listOf(file("/a.jpg", size = 11)))
 
@@ -76,7 +76,7 @@ class SyncEngineTest {
 
     @Test
     fun changedMtimeUploadsAgain() = runTest {
-        ledger.recordSuccess("/a.jpg", 10, 1000, "_incoming/x/a.jpg", "x")
+        ledger.recordSuccess("x:a.jpg", 10, 1000, "_incoming/x/a.jpg", "x")
 
         val result = engine.sync(listOf(file("/a.jpg", mtime = 2000)))
 
