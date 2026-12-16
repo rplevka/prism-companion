@@ -39,6 +39,8 @@ object SyncRunner {
                 password = settings.password
             )
         )
+        onProgress(SyncProgress(phase = "Testing SMB connection"))
+        requireSmbReady(smb)
         onProgress(SyncProgress(phase = "Restoring last sync state"))
         if (LedgerBackup.restoreIfEmpty(context, db, smb, settings.deviceId)) {
             db = LedgerDatabase.get(context)
@@ -80,7 +82,7 @@ object SyncRunner {
 
             try {
                 val inbox = joinPath(settings.inboxPath, pair.targetSubdir)
-                val scope = if (pair.id == "default") "" else pair.id
+                val scope = ledgerScopeFor(pair.targetSubdir)
                 val engine = SyncEngine(ledger, smb, inbox, settings.deviceId, scope)
                 val result = engine.sync(files) { progress ->
                     lastProgress = progress
