@@ -6,12 +6,20 @@ import com.hierynomus.mssmb2.SMB2CreateOptions
 import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.auth.AuthenticationContext
+import com.hierynomus.smbj.connection.Connection
+import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 
 class SmbClientImpl(private val config: SmbConfig) : SmbClient {
+    private val lock = Any()
+    private var client: SMBClient? = null
+    private var connection: Connection? = null
+    private var session: Session? = null
+    private var share: DiskShare? = null
 
     override suspend fun test(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
@@ -97,6 +105,12 @@ class SmbClientImpl(private val config: SmbConfig) : SmbClient {
             }
         }
 
+    override suspend fun close() {
+        withContext(NonCancellable + Dispatchers.IO) {
+            synchronized(lock) { closeLocked() }
+        }
+    }
+
     private fun ensureParent(share: DiskShare, path: String) {
         val parent = path.substringBeforeLast('/', "")
         if (parent.isNotEmpty()) ensureDirs(share, parent)
@@ -111,24 +125,53 @@ class SmbClientImpl(private val config: SmbConfig) : SmbClient {
         }
     }
 
-    private fun <T> withShare(block: (DiskShare) -> T): T {
-        val client = SMBClient()
-        val connection = client.connect(config.host, config.port)
+    private fun <T> withShare(block: (DiskShare) -> T): T = synchronized(lock) {
+        val current = openShareLocked()
+        try {
+            block(current)
+        } catch (t: Throwable) {
+            closeLocked()
+            throw t
+        }
+    }
+
+    private fun openShareLocked(): DiskShare {
+        val existing = share
+        if (existing != null && connection?.isConnected == true) return existing
+        closeLocked()
+
+        val newClient = SMBClient()
+        val newConnection = newClient.connect(config.host, config.port)
+        var newSession: Session? = null
         try {
             val auth = AuthenticationContext(
                 config.user,
                 config.password.toCharArray(),
                 config.domain.ifBlank { null }
             )
-            val session = connection.authenticate(auth)
-            val share = session.connectShare(config.share) as DiskShare
-            try {
-                return block(share)
-            } finally {
-                share.close()
-            }
-        } finally {
-            connection.close()
+            newSession = newConnection.authenticate(auth)
+            val newShare = newSession.connectShare(config.share) as DiskShare
+            client = newClient
+            connection = newConnection
+            session = newSession
+            share = newShare
+            return newShare
+        } catch (t: Throwable) {
+            runCatching { newSession?.close() }
+            runCatching { newConnection.close() }
+            runCatching { newClient.close() }
+            throw t
         }
+    }
+
+    private fun closeLocked() {
+        runCatching { share?.close() }
+        runCatching { session?.close() }
+        runCatching { connection?.close() }
+        runCatching { client?.close() }
+        share = null
+        session = null
+        connection = null
+        client = null
     }
 }

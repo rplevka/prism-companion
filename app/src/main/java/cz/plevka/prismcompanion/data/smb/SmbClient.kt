@@ -8,4 +8,5 @@ interface SmbClient {
     suspend fun get(remotePath: String, sink: (InputStream) -> Unit): Result<Unit>
     suspend fun move(from: String, to: String): Result<Unit>
     suspend fun mkdirs(path: String): Result<Unit>
+    suspend fun close() {}
 }
